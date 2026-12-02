@@ -4,6 +4,8 @@
   'use strict';
 
   async function readBytes(file, start, len) {
+    // The desktop app's files read from disk by path (engine/desktop.js)
+    if (file.readBytes) return file.readBytes(start, len);
     return new Uint8Array(await file.slice(start, start + len).arrayBuffer());
   }
   const u32 = (b, o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;

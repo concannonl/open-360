@@ -23,7 +23,8 @@
     "codec-check": "electron . --codec-check",
     "build:web": "node scripts/build-web.mjs",
     "dist": "electron-builder --win",
-    "dist:dir": "electron-builder --win --dir"
+    "dist:dir": "electron-builder --win --dir",
+    "test": "node --test tests/*.test.js"
   },
   "devDependencies": {
     "electron": "^45.4.1",
@@ -56,6 +57,26 @@
     },
     "directories": {
       "output": "release"
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": "insv",
+        "name": "Insta360 video",
+        "description": "Insta360 360\u00b0 video",
+        "role": "Editor"
+      },
+      {
+        "ext": "lrv",
+        "name": "Insta360 preview video",
+        "description": "Insta360 preview video",
+        "role": "Viewer"
+      },
+      {
+        "ext": "open360",
+        "name": "Open 360 project",
+        "description": "Open 360 project",
+        "role": "Editor"
+      }
+    ]
   }
 }

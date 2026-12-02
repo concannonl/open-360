@@ -40,7 +40,9 @@ This writes a Windows installer to `release/`. It isn't code-signed yet, so Wind
 
 ## What it does
 
-- **Opens camera files directly:** a folder, a memory card or single files. Long recordings split into `_001`, `_002`… are joined into one timeline. `.lrv` preview files are used for smooth playback, and the full-quality `.insv` files for export.
+- **Finds your recordings:** plug in the camera (USB drive mode) or put its memory card in a reader and Open 360 offers to show what's on it, with the camera's own preview picture, date, model and length for each recording. Recent recordings are listed on the start screen too.
+- **Saves projects:** File → Save project (Ctrl+S) keeps your parts, keyframes and settings in an `.open360` file. Reopen it later, or double-click it in Explorer.
+- **Opens camera files directly:** a folder, a memory card or single files, or drag them onto the window. Pick any one file of a recording and the rest is found for you: the other parts (`_002`, `_003`…), which are joined into one timeline, and the `.lrv` preview files, used for smooth playback while the full-quality `.insv` files are used for export.
 - **Stitches the two lenses** using the calibration stored in each file, and evens out colour differences at the seam.
 - **Stabilizes and levels the horizon** from the gyro and accelerometer data in the file (Smooth, Lock direction or Off).
 - **Cuts and reorders parts** with slow motion and timelapse speeds (¼× to 32×). Normal-speed parts keep their sound.
@@ -51,11 +53,11 @@ This writes a Windows installer to `release/`. It isn't code-signed yet, so Wind
 
 | Folder | What's in it |
 |---|---|
-| `engine/` | The editor itself: plain JavaScript using WebCodecs (video decoding and encoding) and WebGL 2 (stitching and projection). No dependencies. |
-| `app/` | The Electron shell: window, menus, Chromium settings. |
+| `engine/` | The editor itself: plain JavaScript using WebCodecs (video decoding and encoding) and WebGL 2 (stitching and projection). No dependencies. `desktop.js` adds the desktop features and does nothing in a browser. |
+| `app/` | The Electron shell: window, menus, file access, recordings and camera detection (`library.js`), recents and projects. |
 | `tools/` | The video support check. |
 | `docs/` | [How Insta360 files are laid out and how the stitching and stabilization work](docs/poc-notes.md), and the [roadmap](docs/roadmap.md). |
-| `tests/poc/` | The proof of concept's original browser checks, kept for reference. |
+| `tests/` | `npm test` checks `app/library.js`; `tests/desktop/` checks the desktop layer in Chrome; `tests/poc/` holds the proof of concept's original checks. |
 
 The Insta360 file format isn't documented. Everything here was worked out from real camera files: the lens calibration string, the motion sensor records and the trailer layout are described in [docs/poc-notes.md](docs/poc-notes.md). Open 360 doesn't use or include Insta360's SDK.
 

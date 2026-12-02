@@ -18,13 +18,17 @@ Goal: find out whether the existing engine runs well in Electron on real Windows
 
 ## Phase 2: A proper desktop app
 
-- Open files and folders through Node instead of the browser's file pickers; remember recent recordings
-- Find the matching .lrv preview files beside an .insv automatically
-- Detect a connected camera or memory card (DCIM folder) and list its recordings
-- Save and reopen projects (the parts, keyframes and settings as a `.open360` JSON file)
-- Write exports straight to disk from the main process; keep exporting when the window is closed or minimised
-- Open `.insv` files from Explorer (file associations)
-- Port the proof of concept's checks to Playwright for Electron and run them in GitHub Actions
+- [x] Read files through Node by path (the engine's `readBytes` hook), so recents and projects can reopen files without asking again
+- [x] Detect a connected camera or memory card (a `DCIM` folder with Insta360 files) and list its recordings
+- [x] Recordings list with the camera's own stitched preview picture (trailer record 2: NV12, 1280 × 640 on the X5), date, model, length, parts and size
+- [x] Find the other parts and the matching .lrv preview files beside a chosen .insv automatically
+- [x] Recent recordings and projects on the start screen and in the File menu
+- [x] Save and reopen projects (`.open360` JSON: files with absolute and relative paths, parts, keyframes, lens and stabilization settings, export settings); unsaved-changes warning on close
+- [x] Drag and drop files and folders; open `.insv`, `.lrv` and `.open360` files from Explorer (file associations, one running copy)
+- [ ] Test on Windows: file dialogs, menus, drag and drop, a camera in USB drive mode, a card reader, file associations from the installer
+- [ ] Relink a project's videos when they've moved somewhere the relative path doesn't cover
+- [ ] Keep exporting when the window is closed or minimised (export from a hidden window or the main process)
+- [ ] Port the checks to Playwright for Electron and run them in GitHub Actions
 
 ## Phase 3: FFmpeg engine
 

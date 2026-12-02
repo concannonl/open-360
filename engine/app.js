@@ -133,7 +133,7 @@
       let label = rec.key === 'other' ? full.files[0].name : recLabel(rec);
       if (st.clips.some(c => c.label === label)) label += ' (' + (st.clips.length + 1) + ')';
       const clip = {
-        id: ++clipSeq, key: rec.key, label, full, preview, usePreview: !!preview,
+        id: ++clipSeq, key: rec.key, label, full, preview, usePreview: !!preview, recFiles: rec.main.concat(rec.lrv).map(d => d.file),
         kfs: [], t: 0, lensFov: 195.5, lensAuto: true, fitState: 'waiting', motion: null, motionState: 'loading', motionModel: '',
         info: [label, main ? srcLine('Full quality', main) : '', prev ? srcLine('Preview', prev) : '',
           aud ? `Sound: ${aud.codec || aud.format}, ${aud.channels} channels, ${aud.sampleRate} Hz` : 'No sound track',
@@ -145,6 +145,7 @@
       startMotion(clip);
       await switchClip(clip);
       fitLens(clip);
+      document.dispatchEvent(new CustomEvent('open360:opened', { detail: { key: rec.key, label, files: clip.recFiles } }));
     } catch (e) {
       console.error(e);
       if (!st.clip) { $('start').hidden = false; $('ed').hidden = true; }
@@ -959,6 +960,71 @@
     }
   }
 
+  // ---------- projects (used by the desktop app: engine/desktop.js) ----------
+  // A project is the edit as plain JSON: each recording's files, keyframes and lens settings,
+  // the parts, and the shared settings. Files are given as {path, name} (path in the desktop app).
+  function getProject() {
+    saveClip();
+    const fileRef = f => ({ path: f.path || null, name: f.name, size: f.size });
+    return {
+      app: 'Open 360', version: 1,
+      clips: st.clips.map(c => ({
+        key: c.key, label: c.label, files: (c.recFiles || []).map(fileRef),
+        kfs: c.kfs.map(k => Object.assign({}, k)), t: c.t, usePreview: c.usePreview, view: c.view || null,
+        lensFov: c.lensFov, lensAuto: c.lensAuto
+      })),
+      current: st.clips.indexOf(st.clip),
+      segs: st.segs.map(g => ({ clip: st.clips.indexOf(g.clip), a: g.a, b: g.b, speed: g.speed })),
+      settings: {
+        stab: st.stab, stabSmooth: st.stabSmooth, straighten: Object.assign({}, st.straighten), colorMatch: st.colorMatch,
+        swap: st.swap, mode: st.mode, sound: st.sound,
+        export: { shape: $('x-shape').value, size: $('x-size').value, quality: $('x-quality').value, fps: $('x-fps').value, codec: $('x-codec').value, audio: $('x-audio').checked }
+      }
+    };
+  }
+  // filesFor(clip) gives the File-like objects for a saved clip. Returns a list of problems.
+  async function loadProject(p, filesFor) {
+    const problems = [], clips = [];
+    for (const c of p.clips) {
+      const files = filesFor(c);
+      const found = groupRecordings(files);
+      const rec = found.find(r => r.key === c.key) || found[0];
+      if (!rec) { problems.push(`${c.label}: its video files weren't found.`); clips.push(null); continue; }
+      const n = st.clips.length;
+      await openRecording(rec);
+      if (st.clips.length === n) { problems.push(`${c.label}: ${$('openerr').textContent || "couldn't be opened."}`); clips.push(null); continue; }
+      const clip = st.clips[n];
+      clip.kfs = (c.kfs || []).map(k => Object.assign({}, k));
+      clip.t = c.t || 0; clip.view = c.view || null; clip.usePreview = !!(c.usePreview && clip.preview);
+      if (c.lensAuto === false) { clip.lensAuto = false; clip.lensFov = c.lensFov; }
+      await switchClip(clip);
+      clips.push(clip);
+    }
+    const s = p.settings || {};
+    if (s.stab) st.stab = s.stab;
+    if (s.stabSmooth) { st.stabSmooth = s.stabSmooth; $('stab-sm').value = s.stabSmooth; }
+    if (s.straighten) for (const k of ['turn', 'tilt', 'roll']) { st.straighten[k] = +s.straighten[k] || 0; $('s-' + k).value = st.straighten[k]; }
+    if (s.colorMatch != null) { st.colorMatch = !!s.colorMatch; $('l-match').checked = st.colorMatch; }
+    if (s.swap != null) { st.swap = !!s.swap; $('l-swap').checked = st.swap; }
+    if (s.sound != null) { st.sound = !!s.sound; soundLabel(); if (st.aud) st.aud.setVolume(st.sound ? 1 : 0); }
+    if (s.mode) $$mode(s.mode);
+    st.segs = (p.segs || []).filter(g => clips[g.clip]).map(g => ({ clip: clips[g.clip], a: g.a, b: g.b, speed: g.speed || 1 }));
+    st.sel = null;
+    const x = s.export;
+    if (x && SHAPES[x.shape]) {
+      $('x-shape').value = x.shape; await updateExportUi(true);
+      if ([...$('x-size').options].some(o => o.value === x.size)) $('x-size').value = x.size;
+      for (const [id, v] of [['x-quality', x.quality], ['x-fps', x.fps], ['x-codec', x.codec]]) if (v != null && [...$(id).options].some(o => o.value === v)) $(id).value = v;
+      $('x-audio').checked = x.audio !== false;
+      await updateExportUi(false);
+    }
+    const cur = clips[p.current] || clips.find(Boolean);
+    if (cur) await switchClip(cur);
+    if (st.clip) stabUi(st.clip.motionState, st.clip.motionModel);
+    refreshParts(); st.segs.forEach(wantThumb); redraw();
+    return problems;
+  }
+
   // ---------- events ----------
   $('files').addEventListener('change', e => { openFiles(e.target.files); e.target.value = ''; });
   $('folder').addEventListener('change', e => { openFiles(e.target.files); e.target.value = ''; });
@@ -1081,5 +1147,5 @@
     else if (e.key === 'k' || e.key === 'K') addKf();
     else if (e.key === 'm' || e.key === 'M') $('b-sound').click();
   });
-  window.__360api = { viewAt, selectKf, moveKf, applyPreset, viewChanged, ren: () => ren, fitLens, addSeg, selectSeg, setEdge, moveSeg, deleteSeg, playEdit, switchClip, stabAt, openFiles, openRecording, seekTo, play, pause, doExport, addKf, redraw, setPreview };
+  window.__360api = { viewAt, selectKf, moveKf, applyPreset, viewChanged, ren: () => ren, fitLens, addSeg, selectSeg, setEdge, moveSeg, deleteSeg, playEdit, switchClip, stabAt, openFiles, openRecording, getProject, loadProject, seekTo, play, pause, doExport, addKf, redraw, setPreview };
 })();

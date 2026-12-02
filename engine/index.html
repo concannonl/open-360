@@ -89,6 +89,27 @@ ul.kf{list-style:none;padding:0;margin:6px 0;max-height:150px;overflow:auto}
 ul.kf li{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:3px 0;border-bottom:1px solid #f0f0f3}
 ul.kf button{padding:1px 8px;font-size:12px}
 [hidden]{display:none!important}
+
+/* desktop app: recordings list (engine/desktop.js) */
+.dk{text-align:left;max-width:1100px;margin:18px auto 0}
+.dk section{margin-top:22px}
+.dk-h{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:10px}
+.dk-h h2{font-size:16px;margin:0;flex:1}
+.dk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.dk-card{position:relative;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;padding-bottom:8px}
+.dk-card:hover,.dk-card:focus{border-color:var(--p);outline:none;box-shadow:0 1px 6px rgba(0,0,0,.08)}
+.dk-card.missing{opacity:.55}
+.dk-card .dk-img{aspect-ratio:2/1;background:#e9e9ee center/cover no-repeat;margin-bottom:6px}
+.dk-card .dk-t{font-weight:600;padding:0 10px}
+.dk-card .small{padding:0 10px}
+.dk-rm{position:absolute;top:6px;right:6px;padding:0 7px;border-radius:12px;background:rgba(255,255,255,.9);line-height:20px}
+.dk-cam{margin-top:14px}
+.dk-camrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff7f4;border:1px solid #ffd2c4;border-radius:10px;padding:10px 14px}
+.dk-camrow span{flex:1}
+.dk-note{background:#eef4ff;border:1px solid #c9dbff;color:#1d3d7a;border-radius:10px;padding:8px 12px;font-size:13px}
+ul.dk-plist{list-style:none;padding:0;margin:0}
+ul.dk-plist li{display:flex;align-items:center;gap:10px;padding:4px 0}
+ul.dk-plist li .small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -203,6 +224,7 @@ ul.kf button{padding:1px 8px;font-size:12px}
 <script src="render.js"></script>
 <script src="mux.js"></script>
 <script src="app.js"></script>
+<script src="desktop.js"></script>
 <!--/ENGINE-SCRIPTS-->
 </body>
 </html>
