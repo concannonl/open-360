@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open 360: video support check</title>
+<style>
+  :root { --fg:#1d1d1f; --mut:#6b6b70; --line:#e3e3e8; --ok:#1f8a4c; --bad:#c0392b; --warn:#b26a00; --pri:#2a6cf0; }
+  * { box-sizing:border-box; }
+  body { font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); margin:0; padding:28px 36px 60px; max-width:1040px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  h2 { font-size:17px; margin:30px 0 8px; }
+  p.lead { color:var(--mut); margin:0 0 18px; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { text-align:left; padding:6px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-weight:600; color:var(--mut); font-size:13px; }
+  td.ok { color:var(--ok); font-weight:600; } td.bad { color:var(--bad); font-weight:600; } td.warn { color:var(--warn); font-weight:600; }
+  code { font:13px ui-monospace, Consolas, monospace; }
+  .btn { display:inline-block; padding:8px 16px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; font:inherit; }
+  .btn.pri { background:var(--pri); color:#fff; border-color:var(--pri); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .small { font-size:13px; color:var(--mut); }
+  #summary { padding:12px 16px; border-radius:10px; background:#f4f6fb; margin:14px 0 0; }
+  pre { white-space:pre-wrap; font:12px ui-monospace, Consolas, monospace; background:#f7f7f9; padding:12px; border-radius:8px; max-height:300px; overflow:auto; }
+</style>
+</head>
+<body>
+<h1>Video support on this computer</h1>
+<p class="lead">Checks what this app (or browser) can decode and encode, so we know which Insta360 files will open at full quality and which exports are possible. Nothing leaves your computer.</p>
+
+<div class="row">
+  <button class="btn pri" id="run">Run the checks again</button>
+  <button class="btn" id="copy">Copy results</button>
+  <span class="small" id="copied"></span>
+</div>
+<div id="summary">Running…</div>
+
+<h2>This app</h2>
+<table id="env"></table>
+
+<h2>Opening camera files (decoding)</h2>
+<table id="dec"><thead><tr><th>What</th><th>Codec</th><th>Size</th><th>Hardware</th><th>Software</th></tr></thead><tbody></tbody></table>
+
+<h2>Saving videos (encoding)</h2>
+<table id="enc"><thead><tr><th>Export</th><th>Size</th><th>H.264</th><th>H.265</th></tr></thead><tbody></tbody></table>
+
+<h2>Try one of your own files</h2>
+<p class="small">Choose an .insv or .lrv file. The check reads only the file's index and its first two seconds of video, decodes them, and reports the speed. Large files are fine.</p>
+<div class="row"><label class="btn">Choose a file<input id="file" type="file" accept=".insv,.lrv,.mp4" hidden></label><span class="small" id="fname"></span></div>
+<table id="real" hidden><thead><tr><th>Track</th><th>Codec</th><th>Size</th><th>Result</th><th>Speed</th></tr></thead><tbody></tbody></table>
+<pre id="realinfo" hidden></pre>
+
+<script src="../engine/demux.js"></script>
+<script>
+'use strict';
+const D = window.JFDI360Demux;
+const results = { env: [], dec: [], enc: [], real: [] };
+const $ = id => document.getElementById(id);
+const cell = (v, cls) => `<td${cls ? ` class="${cls}"` : ''}>${v}</td>`;
+const yes = (b, okText = 'Yes', badText = 'No') => b === null ? cell('?', 'warn') : b ? cell(okText, 'ok') : cell(badText, 'bad');
+
+// Codec strings: the lowest level that covers the picture size is tried first, as the editor does.
+const AVC_LEVELS = [0x28, 0x2a, 0x32, 0x33, 0x34, 0x3c, 0x3d, 0x3e];
+const HEVC_LEVELS = [93, 120, 123, 150, 153, 156, 180, 183, 186];
+const avc = l => 'avc1.6400' + l.toString(16).padStart(2, '0');
+const hevc = (l, tier = 'B0') => 'hvc1.1.6.L' + l + '.' + tier;
+
+async function decSupported(codec, w, h, hw) {
+  if (!('VideoDecoder' in window)) return null;
+  try {
+    const r = await VideoDecoder.isConfigSupported({ codec, codedWidth: w, codedHeight: h, hardwareAcceleration: hw });
+    return !!r.supported;
+  } catch (e) { return false; }
+}
+async function encSupported(kind, w, h, fps = 30) {
+  if (!('VideoEncoder' in window)) return null;
+  const list = kind === 'h264' ? AVC_LEVELS.map(avc) : HEVC_LEVELS.map(l => hevc(l));
+  for (const codec of list) {
+    for (const hw of ['prefer-hardware', 'no-preference']) {
+      const cfg = { codec, width: w, height: h, framerate: fps, bitrate: Math.min(120e6, w * h * fps * 0.1), hardwareAcceleration: hw };
+      if (kind === 'h264') cfg.avc = { format: 'avc' }; else cfg.hevc = { format: 'hevc' };
+      try { if ((await VideoEncoder.isConfigSupported(cfg)).supported) return { codec, hw }; } catch (e) {}
+    }
+  }
+  return false;
+}
+
+function envInfo() {
+  const rows = [];
+  const v = window.open360 && window.open360.versions;
+  rows.push(['Running in', v ? `Open 360 desktop (Electron ${v.electron})` : 'A web browser']);
+  const chrome = v ? v.chrome : ((navigator.userAgent.match(/Chrom(e|ium)\/([\d.]+)/) || [])[2] || 'not Chromium');
+  rows.push(['Chromium version', chrome]);
+  rows.push(['WebCodecs', 'VideoDecoder' in window && 'VideoEncoder' in window ? 'Available' : 'Missing']);
+  let gpu = 'Unknown', maxTex = 0, gl2 = false;
+  try {
+    const c = document.createElement('canvas'); const gl = c.getContext('webgl2');
+    if (gl) {
+      gl2 = true; maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    }
+  } catch (e) {}
+  rows.push(['WebGL 2', gl2 ? 'Available' : 'Missing']);
+  rows.push(['Graphics chip', gpu]);
+  rows.push(['Largest picture the GPU can hold', maxTex ? `${maxTex} × ${maxTex}` : 'Unknown']);
+  rows.push(['Save straight to a file', 'showSaveFilePicker' in window ? 'Yes' : 'No (exports are built in memory)']);
+  rows.push(['Processor threads', navigator.hardwareConcurrency || 'Unknown']);
+  if (navigator.deviceMemory) rows.push(['Memory (approx.)', navigator.deviceMemory + ' GB or more']);
+  results.env = rows;
+  $('env').innerHTML = rows.map(r => `<tr><th style="width:280px">${r[0]}</th><td>${r[1]}</td></tr>`).join('');
+  return { gl2, maxTex };
+}
+
+const DEC_CASES = [
+  ['Preview file (.lrv), H.264', 'h264', 1664, 832, avc(0x33)],
+  ['5.7K, one lens per track, H.264 (older X-series)', 'h264', 2880, 2880, avc(0x33)],
+  ['5.7K, one lens per track, H.265 (X3/X4)', 'hevc', 2880, 2880, hevc(153)],
+  ['8K, one lens per track, H.265 (X4/X5)', 'hevc', 3840, 3840, 'hvc1.1.6.L183.80'],
+  ['Both lenses in one picture, H.265 (5.7K)', 'hevc', 5760, 2880, hevc(183)]
+];
+const ENC_CASES = [
+  ['Normal video 1080p', 1920, 1080], ['Normal video 4K', 3840, 2160], ['Vertical 1080p', 1080, 1920],
+  ['360 video 4K', 3840, 1920], ['360 video 5.7K', 5760, 2880], ['360 video 8K', 7680, 3840]
+];
+
+async function run() {
+  $('summary').textContent = 'Running…';
+  const env = envInfo();
+  const tb = $('dec').tBodies[0]; tb.innerHTML = ''; results.dec = [];
+  for (const [what, kind, w, h, codec] of DEC_CASES) {
+    const hw = await decSupported(codec, w, h, 'prefer-hardware');
+    const sw = await decSupported(codec, w, h, 'prefer-software');
+    results.dec.push({ what, codec, size: `${w}x${h}`, hw, sw });
+    tb.insertAdjacentHTML('beforeend', `<tr><td>${what}</td><td><code>${codec}</code></td><td>${w} × ${h}</td>${yes(hw)}${yes(sw)}</tr>`);
+  }
+  const te = $('enc').tBodies[0]; te.innerHTML = ''; results.enc = [];
+  const fmt = r => r === null ? cell('?', 'warn') : r ? cell((r.hw === 'prefer-hardware' ? 'Yes, hardware' : 'Yes') + ` <span class="small"><code>${r.codec}</code></span>`, r.hw === 'prefer-hardware' ? 'ok' : 'warn') : cell('No', 'bad');
+  for (const [what, w, h] of ENC_CASES) {
+    const a = await encSupported('h264', w, h), b = await encSupported('hevc', w, h);
+    results.enc.push({ what, size: `${w}x${h}`, h264: a, hevc: b });
+    te.insertAdjacentHTML('beforeend', `<tr><td>${what}</td><td>${w} × ${h}</td>${fmt(a)}${fmt(b)}</tr>`);
+  }
+  // Plain-language summary
+  const x5 = results.dec[3], lrv = results.dec[0];
+  const lines = [];
+  if (!env.gl2) lines.push('<b>WebGL 2 is missing,</b> so the editor cannot stitch the lenses on this computer.');
+  if (x5.hw) lines.push('<b>8K H.265 files open at full quality</b> using your graphics chip.');
+  else if (x5.sw) lines.push('<b>8K H.265 files open,</b> but with software decoding, so playback will be slow. Editing from the .lrv preview files is recommended.');
+  else lines.push('<b>8K H.265 files can’t be opened here.</b> You can still edit from the .lrv preview files' + (lrv.hw || lrv.sw ? '' : ', but even those aren’t supported') + '. Phase 2 of Open 360 adds an FFmpeg decoder for this case.');
+  if (env.maxTex && env.maxTex < 3840) lines.push(`Your GPU can only hold pictures up to ${env.maxTex} px, which is smaller than one 8K lens (3840 px).`);
+  const big = results.enc.find(r => r.size === '7680x3840');
+  lines.push(big && (big.h264 || big.hevc) ? '8K 360 exports are possible.' : 'The largest 360 export this computer can make is ' + ((results.enc.filter(r => r.what.startsWith('360') && (r.h264 || r.hevc)).pop() || { what: 'none' }).what.replace('360 video ', '')) + '.');
+  $('summary').innerHTML = lines.join(' ');
+}
+
+// Decode the first two seconds of a real file
+async function tryFile(file) {
+  $('fname').textContent = file.name + ' (' + (file.size / 1e9).toFixed(2) + ' GB)';
+  const tb = $('real').tBodies[0]; tb.innerHTML = ''; $('real').hidden = false; results.real = [];
+  let rec;
+  try { rec = await D.open(file); }
+  catch (e) { tb.innerHTML = `<tr><td colspan="5" class="bad">Couldn’t read this file: ${e.message}</td></tr>`; return; }
+  const vids = rec.tracks.filter(t => t.handler === 'vide');
+  const info = [];
+  if (rec.trailer && rec.trailer.offset) info.push('Insta360 trailer found. Lens calibration: ' + rec.trailer.offset.raw);
+  else if (rec.trailer) info.push('Insta360 trailer found, but no lens calibration this version can read.');
+  else info.push('No Insta360 trailer found (this may not be a camera file).');
+  $('realinfo').textContent = info.join('\n'); $('realinfo').hidden = false;
+  for (const [i, t] of vids.entries()) {
+    t.file = t.file || rec.file;
+    const row = { track: i + 1, codec: t.codec, size: `${t.width}x${t.height}` };
+    const tr = document.createElement('tr'); tb.appendChild(tr);
+    tr.innerHTML = `<td>${i + 1}</td><td><code>${t.codec}</code></td><td>${t.width} × ${t.height}</td><td>Decoding…</td><td></td>`;
+    try {
+      const r = await decodeFirst(t, 60);
+      row.ok = true; row.fps = r.fps; row.hw = r.hw;
+      tr.cells[3].className = 'ok'; tr.cells[3].textContent = `Decoded ${r.frames} frames` + (r.hw ? ' (hardware)' : ' (software)');
+      tr.cells[4].textContent = r.fps.toFixed(1) + ' frames a second';
+    } catch (e) {
+      row.ok = false; row.error = e.message;
+      tr.cells[3].className = 'bad'; tr.cells[3].textContent = 'Failed: ' + e.message;
+    }
+    results.real.push(row);
+  }
+}
+
+async function decodeFirst(t, n) {
+  n = Math.min(n, t.count);
+  for (const hw of ['prefer-hardware', 'no-preference']) {
+    const cfg = { codec: t.codec, codedWidth: t.width, codedHeight: t.height, hardwareAcceleration: hw };
+    if (t.description) cfg.description = t.description;
+    try { if (!(await VideoDecoder.isConfigSupported(cfg)).supported) continue; } catch (e) { continue; }
+    // Read the samples first so we time decoding, not disk reads
+    const samples = [];
+    for (let i = 0; i < n; i++) samples.push(await D.readSample(t, i));
+    let frames = 0, err = null;
+    const dec = new VideoDecoder({ output: f => { frames++; f.close(); }, error: e => { err = e; } });
+    dec.configure(cfg);
+    const t0 = performance.now();
+    samples.forEach((data, i) => dec.decode(new EncodedVideoChunk({
+      type: t.key[i] ? 'key' : 'delta', timestamp: Math.round(t.cts[i] * 1e6 / t.timescale), data
+    })));
+    await dec.flush().catch(e => { err = err || e; });
+    const ms = performance.now() - t0; dec.close();
+    if (err) { if (hw === 'prefer-hardware') continue; throw err; }
+    return { frames, fps: frames / (ms / 1000), hw: hw === 'prefer-hardware' };
+  }
+  throw new Error('No decoder for ' + t.codec + ' at this size');
+}
+
+function asText() {
+  const L = ['Open 360 video support check', ''];
+  results.env.forEach(r => L.push(`${r[0]}: ${r[1]}`));
+  L.push('', 'Decoding (hardware / software):');
+  results.dec.forEach(r => L.push(`  ${r.what} [${r.codec} ${r.size}]: ${r.hw ? 'yes' : 'no'} / ${r.sw ? 'yes' : 'no'}`));
+  L.push('', 'Encoding (H.264 / H.265):');
+  const e = r => r ? (r.hw === 'prefer-hardware' ? 'hw ' : 'yes ') + r.codec : 'no';
+  results.enc.forEach(r => L.push(`  ${r.what} ${r.size}: ${e(r.h264)} / ${e(r.hevc)}`));
+  if (results.real.length) {
+    L.push('', 'Your file:');
+    results.real.forEach(r => L.push(`  track ${r.track} ${r.codec} ${r.size}: ` + (r.ok ? `${r.fps.toFixed(1)} fps${r.hw ? ' hardware' : ''}` : 'failed ' + r.error)));
+  }
+  return L.join('\n');
+}
+
+$('run').onclick = run;
+$('copy').onclick = async () => { await navigator.clipboard.writeText(asText()); $('copied').textContent = 'Copied. Paste it into a GitHub issue or a chat.'; };
+$('file').onchange = e => { if (e.target.files[0]) tryFile(e.target.files[0]); };
+run();
+</script>
+</body>
+</html>

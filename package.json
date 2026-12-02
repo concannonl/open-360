@@ -1,0 +1,61 @@
+{
+  "name": "open-360",
+  "productName": "Open 360",
+  "version": "0.1.0",
+  "description": "Free, open-source desktop editor for Insta360 360\u00b0 videos: stitching, stabilization, reframing, tiny planets and 360 exports.",
+  "main": "app/main.js",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/concannonl/open-360.git"
+  },
+  "homepage": "https://github.com/concannonl/open-360",
+  "keywords": [
+    "insta360",
+    "360 video",
+    "video editor",
+    "reframe",
+    "electron",
+    "webcodecs"
+  ],
+  "scripts": {
+    "start": "electron .",
+    "codec-check": "electron . --codec-check",
+    "build:web": "node scripts/build-web.mjs",
+    "dist": "electron-builder --win",
+    "dist:dir": "electron-builder --win --dir"
+  },
+  "devDependencies": {
+    "electron": "^45.4.1",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "io.github.concannonl.open360",
+    "productName": "Open 360",
+    "files": [
+      "app/**/*",
+      "engine/**/*",
+      "tools/**/*",
+      "LICENSE"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "directories": {
+      "output": "release"
+    }
+  }
+}
